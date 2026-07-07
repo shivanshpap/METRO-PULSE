@@ -1,24 +1,34 @@
-// ===== server.js - METROPULSE BACKEND =====
+//  server.js - METROPULSE BACKEND 
 
 const express = require('express');
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const cors = require('cors');
+const fs = require('fs');
+const vm = require('vm');
 require('dotenv').config();
 
 const app = express();
 app.use(express.json());
 app.use(cors());
 
-// ===== MONGODB CONNECTION =====
+let mongoAvailable = false;
+
+//  MONGODB CONNECTION 
 mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/metropulse', {
   useNewUrlParser: true,
   useUnifiedTopology: true
-}).then(() => console.log('✅ MongoDB Connected'))
-  .catch(err => console.log('❌ MongoDB Error:', err));
+}).then(() => {
+  mongoAvailable = true;
+  console.log('MongoDB Connected');
+})
+  .catch(err => {
+    mongoAvailable = false;
+    console.log('MongoDB Error:', err);
+  });
 
-// ===== MONGODB SCHEMAS =====
+//  MONGODB SCHEMAS 
 
 // User Schema
 const userSchema = new mongoose.Schema({
@@ -74,12 +84,49 @@ const Station = mongoose.model('Station', stationSchema);
 const Route = mongoose.model('Route', routeSchema);
 const Journey = mongoose.model('Journey', journeySchema);
 
-// ===== SEED STATIONS (Auto-populate database on first run) =====
+const inMemoryUsers = [];
+const inMemoryRoutes = [];
+const inMemoryJourneys = [];
+
+const usesMongo = () => mongoAvailable && mongoose.connection.readyState === 1;
+
+const buildPublicUser = (user) => ({
+  id: user._id,
+  username: user.username,
+  email: user.email,
+  walletBalance: user.walletBalance || 0
+});
+
+let stationSeedCache = null;
+
+const getStationSeedData = () => {
+  if (stationSeedCache) return stationSeedCache;
+
+  try {
+    const source = fs.readFileSync(__filename, 'utf8');
+    const match = source.match(/const allStations = (\[[\s\S]*?\n\s*\]);/);
+
+    if (!match) {
+      console.log('Station seed data not found in source file');
+      stationSeedCache = [];
+      return stationSeedCache;
+    }
+
+    stationSeedCache = vm.runInNewContext(match[1]);
+    return stationSeedCache;
+  } catch (error) {
+    console.log('Unable to load station seed data:', error.message);
+    stationSeedCache = [];
+    return stationSeedCache;
+  }
+};
+
+//  SEED STATIONS (Auto-populate database on first run) 
 const seedStations = async () => {
   const stationCount = await Station.countDocuments();
   
   if (stationCount === 0) {
-    console.log('📥 Seeding 85 stations into MongoDB...');
+    console.log('Seeding 85 stations into MongoDB...');
     
     const allStations = [
       // PURPLE LINE (37 stations)
@@ -175,9 +222,9 @@ const seedStations = async () => {
     ];
 
     await Station.insertMany(allStations);
-    console.log('✅ 85 Stations seeded successfully!');
+    console.log('85 Stations seeded successfully!');
   } else {
-    console.log('✅ Stations already in database');
+    console.log('Stations already in database');
   }
 };
 
@@ -186,7 +233,7 @@ mongoose.connection.once('open', () => {
   seedStations();
 });
 
-// ===== AUTHENTICATION MIDDLEWARE =====
+//  AUTHENTICATION MIDDLEWARE 
 const verifyToken = (req, res, next) => {
   const token = req.headers['authorization']?.split(' ')[1];
   if (!token) return res.status(401).json({ message: 'No token provided' });
@@ -198,12 +245,33 @@ const verifyToken = (req, res, next) => {
   });
 };
 
-// ===== ROUTES =====
+//  ROUTES 
 
 // REGISTER
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { username, email, password, phone } = req.body;
+
+    if (!usesMongo()) {
+      const existingUser = inMemoryUsers.find(user => user.email === email || user.username === username);
+      if (existingUser) return res.status(400).json({ message: 'User already exists' });
+
+      const hashedPassword = await bcrypt.hash(password, 10);
+      const user = {
+        _id: new mongoose.Types.ObjectId(),
+        username,
+        email,
+        password: hashedPassword,
+        phone,
+        favorites: [],
+        walletBalance: 0,
+        lastLogin: null,
+        createdAt: new Date()
+      };
+
+      inMemoryUsers.push(user);
+      return res.status(201).json({ message: 'User registered successfully', userId: user._id });
+    }
 
     const existingUser = await User.findOne({ $or: [{ email }, { username }] });
     if (existingUser) return res.status(400).json({ message: 'User already exists' });
@@ -229,6 +297,26 @@ app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
 
+    if (!usesMongo()) {
+      const user = inMemoryUsers.find(entry => entry.email === email);
+      if (!user) return res.status(400).json({ message: 'User not found' });
+
+      const isPasswordValid = await bcrypt.compare(password, user.password);
+      if (!isPasswordValid) return res.status(400).json({ message: 'Invalid password' });
+
+      user.lastLogin = new Date();
+
+      const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET || 'your-secret-key', {
+        expiresIn: '7d'
+      });
+
+      return res.json({
+        message: 'Login successful',
+        token,
+        user: buildPublicUser(user)
+      });
+    }
+
     const user = await User.findOne({ email });
     if (!user) return res.status(400).json({ message: 'User not found' });
 
@@ -245,7 +333,7 @@ app.post('/api/auth/login', async (req, res) => {
     res.json({
       message: 'Login successful',
       token,
-      user: { id: user._id, username: user.username, email: user.email, walletBalance: user.walletBalance }
+      user: buildPublicUser(user)
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -255,6 +343,11 @@ app.post('/api/auth/login', async (req, res) => {
 // GET CURRENT USER
 app.get('/api/auth/me', verifyToken, async (req, res) => {
   try {
+    if (!usesMongo()) {
+      const user = inMemoryUsers.find(entry => entry._id.toString() === req.userId);
+      return res.json(user ? buildPublicUser(user) : null);
+    }
+
     const user = await User.findById(req.userId).select('-password');
     res.json(user);
   } catch (error) {
@@ -265,20 +358,38 @@ app.get('/api/auth/me', verifyToken, async (req, res) => {
 // GET ALL STATIONS
 app.get('/api/stations', async (req, res) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json(getStationSeedData());
+    }
+
     const stations = await Station.find();
+    if (!stations.length) {
+      return res.json(getStationSeedData());
+    }
+
     res.json(stations);
   } catch (error) {
-    res.status(500).json({ message: 'Server error' });
+    console.log('Error loading stations, using fallback seed data:', error.message);
+    res.json(getStationSeedData());
   }
 });
 
 // GET STATIONS BY LINE
 app.get('/api/stations/line/:line', async (req, res) => {
   try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json(getStationSeedData().filter(station => station.line === req.params.line));
+    }
+
     const stations = await Station.find({ line: req.params.line });
+    if (!stations.length) {
+      return res.json(getStationSeedData().filter(station => station.line === req.params.line));
+    }
+
     res.json(stations);
   } catch (error) {
-    res.status(500).json({ message: 'Server error' });
+    console.log('Error loading stations by line, using fallback seed data:', error.message);
+    res.json(getStationSeedData().filter(station => station.line === req.params.line));
   }
 });
 
@@ -286,6 +397,31 @@ app.get('/api/stations/line/:line', async (req, res) => {
 app.post('/api/favorites', verifyToken, async (req, res) => {
   try {
     const { fromStation, toStation, fromLine, toLine, distance, fare, label } = req.body;
+
+    if (!usesMongo()) {
+      const route = {
+        _id: new mongoose.Types.ObjectId(),
+        userId: req.userId,
+        fromStation,
+        toStation,
+        fromLine,
+        toLine,
+        distance,
+        fare,
+        label,
+        createdAt: new Date(),
+        lastUsed: null
+      };
+
+      inMemoryRoutes.push(route);
+      const user = inMemoryUsers.find(entry => entry._id.toString() === req.userId);
+      if (user) {
+        user.favorites = user.favorites || [];
+        user.favorites.push(route._id);
+      }
+
+      return res.status(201).json({ message: 'Route saved', route });
+    }
 
     const route = new Route({
       userId: req.userId,
@@ -310,6 +446,10 @@ app.post('/api/favorites', verifyToken, async (req, res) => {
 // GET FAVORITES
 app.get('/api/favorites', verifyToken, async (req, res) => {
   try {
+    if (!usesMongo()) {
+      return res.json(inMemoryRoutes.filter(route => route.userId.toString() === req.userId));
+    }
+
     const user = await User.findById(req.userId).populate('favorites');
     res.json(user.favorites);
   } catch (error) {
@@ -320,6 +460,20 @@ app.get('/api/favorites', verifyToken, async (req, res) => {
 // DELETE FAVORITE
 app.delete('/api/favorites/:routeId', verifyToken, async (req, res) => {
   try {
+    if (!usesMongo()) {
+      const routeIndex = inMemoryRoutes.findIndex(route => route._id.toString() === req.params.routeId && route.userId.toString() === req.userId);
+      if (routeIndex !== -1) {
+        inMemoryRoutes.splice(routeIndex, 1);
+      }
+
+      const user = inMemoryUsers.find(entry => entry._id.toString() === req.userId);
+      if (user && Array.isArray(user.favorites)) {
+        user.favorites = user.favorites.filter(routeId => routeId.toString() !== req.params.routeId);
+      }
+
+      return res.json({ message: 'Route deleted' });
+    }
+
     await Route.findByIdAndDelete(req.params.routeId);
     await User.findByIdAndUpdate(req.userId, { $pull: { favorites: req.params.routeId } });
 
@@ -333,6 +487,23 @@ app.delete('/api/favorites/:routeId', verifyToken, async (req, res) => {
 app.post('/api/journeys', verifyToken, async (req, res) => {
   try {
     const { fromStation, toStation, departureTime, crowdLevel, fare, duration } = req.body;
+
+    if (!usesMongo()) {
+      const journey = {
+        _id: new mongoose.Types.ObjectId(),
+        userId: req.userId,
+        fromStation,
+        toStation,
+        departureTime,
+        crowdLevel,
+        fare,
+        duration,
+        timestamp: new Date()
+      };
+
+      inMemoryJourneys.push(journey);
+      return res.status(201).json({ message: 'Journey recorded', journey });
+    }
 
     const journey = new Journey({
       userId: req.userId,
@@ -354,6 +525,10 @@ app.post('/api/journeys', verifyToken, async (req, res) => {
 // GET JOURNEYS
 app.get('/api/journeys', verifyToken, async (req, res) => {
   try {
+    if (!usesMongo()) {
+      return res.json(inMemoryJourneys.filter(journey => journey.userId.toString() === req.userId).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)));
+    }
+
     const journeys = await Journey.find({ userId: req.userId }).sort({ timestamp: -1 });
     res.json(journeys);
   } catch (error) {
@@ -361,10 +536,10 @@ app.get('/api/journeys', verifyToken, async (req, res) => {
   }
 });
 
-// ===== START SERVER =====
+//  START SERVER 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
-  console.log(`\n✅ Server running on port ${PORT}`);
-  console.log(`📡 API available at http://localhost:${PORT}/api`);
-  console.log(`🎯 Connect from React at: http://localhost:3000\n`);
+  console.log(`\nServer running on port ${PORT}`);
+  console.log(`API available at http://localhost:${PORT}/api`);
+  console.log(`Connect from React at: http://localhost:3000\n`);
 });

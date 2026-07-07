@@ -1,70 +1,214 @@
-# Getting Started with Create React App
+# Metro Pulse
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Metro Pulse is a Bangalore metro dashboard that shows station crowd levels, journey estimates, station status, and saved routes in a single UI. It is built with React on the frontend and Express on the backend.
 
-## Available Scripts
+---
 
-In the project directory, you can run:
+## Table of Contents
 
-### `npm start`
+- [About](#about)
+- [Screenshots](#screenshots)
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [API Overview](#api-overview)
+- [Notes](#notes)
+- [Contributing](#contributing)
+- [License](#license)
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+---
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## About
 
-### `npm test`
+Metro commutes are unpredictable: delays, overcrowded platforms, and no reliable way to plan ahead. Metro Pulse helps commuters check crowd levels, compare stations, and plan routes before they travel.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+---
 
-### `npm run build`
+## Screenshots
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+**Home - Top 10 Busiest Stations**
+![Home Dashboard](screenshots/home.png)
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+**Journey Planner**
+![Journey Planner](screenshots/planner.png)
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+**Station Status by Line**
+![Station Status](screenshots/station-status.png)
 
-### `npm run eject`
+**Favorite Routes**
+![Favorites](screenshots/favorites.png)
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+**Favorite Saved Confirmation**
+![Favorite Saved](screenshots/favorite-saved-confirmation.png)
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+**Statistics & Analytics**
+![Stats](screenshots/stats.png)
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+**Register**
+![Register](screenshots/register.png)
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+---
 
-## Learn More
+## Features
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+- Live traffic dashboard showing congestion levels across all stations
+- Journey planner with crowd levels, fare estimate, and departure time
+- Station status filtered by metro line: Purple, Green, and Yellow
+- Save and manage favorite routes per user account
+- Statistics page with hourly crowd charts and weekly delay trends
+- User authentication: register, login, and logout
+- Responsive layout that works on desktop and mobile
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+---
 
-### Code Splitting
+## Tech Stack
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+**Frontend**
+| Technology | Purpose |
+|---|---|
+| React.js | UI component framework |
+| CSS | Styling and layout |
+| HTML5 | Markup |
 
-### Analyzing the Bundle Size
+**Backend**
+| Technology | Purpose |
+|---|---|
+| Node.js | Runtime environment |
+| Express.js | REST API |
+| MongoDB | Database for persistent auth and route storage |
+| Mongoose | MongoDB object modeling |
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
+---
 
-### Making a Progressive Web App
+## Project Structure
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
+```
+Metro-Pulse/
+├── backend/
+│   ├── package.json
+│   └── server.js
+├── frontend/
+│   ├── package.json
+│   ├── public/
+│   └── src/
+│       ├── App.js
+│       └── App.css
+├── screenshots/
+└── README.md
+```
 
-### Advanced Configuration
+---
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
+## Getting Started
 
-### Deployment
+### Prerequisites
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
+- [Node.js](https://nodejs.org/) v16 or above
+- npm
+- [MongoDB](https://www.mongodb.com/) if you want persistent auth, favorites, and journeys
 
-### `npm run build` fails to minify
+---
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+### Installation
+
+Clone the repository or download the source, then move into the project folder:
+
+```bash
+cd Metro-Pulse
+```
+
+Install backend dependencies:
+
+```bash
+cd backend
+npm install
+```
+
+Install frontend dependencies:
+
+```bash
+cd ../frontend
+npm install
+```
+
+---
+
+### Environment Variables
+
+Create a `.env` file inside the `backend/` folder:
+
+```env
+PORT=5000
+MONGODB_URI=your_mongodb_connection_string
+JWT_SECRET=your_jwt_secret
+```
+
+If `MONGODB_URI` is not set or MongoDB is unavailable, the app still loads station data and accepts auth in memory for local development. Persistence requires MongoDB.
+
+---
+
+### Running the App
+
+Start the backend:
+
+```bash
+cd backend
+npm start
+```
+
+The API will be running at `http://localhost:5000/api`.
+
+In a separate terminal, start the frontend:
+
+```bash
+cd frontend
+npm start
+```
+
+The app will open at `http://localhost:3000`.
+
+---
+
+## API Overview
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/auth/register` | Create a new user |
+| `POST` | `/api/auth/login` | Log in and receive a JWT |
+| `GET` | `/api/auth/me` | Get the current user |
+| `GET` | `/api/stations` | Get all metro stations |
+| `GET` | `/api/stations/line/:line` | Get stations for one line |
+| `GET` | `/api/favorites` | Get saved routes for the current user |
+| `POST` | `/api/favorites` | Save a route as a favorite |
+| `DELETE` | `/api/favorites/:routeId` | Delete a saved route |
+| `GET` | `/api/journeys` | Get journey history for the current user |
+| `POST` | `/api/journeys` | Save a journey prediction |
+
+Base URL: `http://localhost:5000/api`
+
+---
+
+## Notes
+
+- The frontend uses `REACT_APP_API_URL` when present, otherwise it falls back to `http://localhost:5000/api`.
+- Station data is available even without MongoDB, but login, favorites, and journeys are only persistent when MongoDB is reachable.
+- The `screenshots/` folder includes the current UI captures, including the favorite-save confirmation image.
+
+---
+
+## Contributing
+
+Pull requests are welcome. If you want to work on something significant, open an issue first so we can discuss the approach.
+
+1. Fork the repo
+2. Create your branch — `git checkout -b feature/your-feature`
+3. Commit your changes — `git commit -m 'Add your feature'`
+4. Push — `git push origin feature/your-feature`
+5. Open a pull request
+
+---
+
+## License
+
+This project is open-source under the [MIT License](LICENSE).
